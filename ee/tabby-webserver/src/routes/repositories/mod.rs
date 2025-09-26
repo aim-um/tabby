@@ -14,6 +14,7 @@ use resolve::{ResolveParams, ResolveState};
 use tabby_schema::{
     auth::AuthenticationService, policy::AccessPolicy, repository::RepositoryService,
 };
+use tabby_common::{log_request, logging::RequestCategory};
 use tracing::instrument;
 
 use super::require_login_middleware;
@@ -43,5 +44,6 @@ async fn resolve_path(
     Path(params): Path<ResolveParams>,
     Extension(access_policy): Extension<AccessPolicy>,
 ) -> Result<Response, StatusCode> {
+    log_request!(RequestCategory::RepositoryIndex, "GET /repositories/.../resolve", "Repository file resolve request");
     rs.resolve(&access_policy, params).await
 }

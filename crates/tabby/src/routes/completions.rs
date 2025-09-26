@@ -7,6 +7,7 @@ use tabby_common::axum::{AllowedCodeRepository, MaybeUser};
 use tracing::{instrument, warn};
 
 use crate::services::completion::{CompletionRequest, CompletionResponse, CompletionService};
+use tabby_common::{log_request, logging::RequestCategory};
 
 #[utoipa::path(
     post,
@@ -30,6 +31,7 @@ pub async fn completions(
     user_agent: Option<TypedHeader<headers::UserAgent>>,
     Json(mut request): Json<CompletionRequest>,
 ) -> Result<Json<CompletionResponse>, StatusCode> {
+    log_request!(RequestCategory::CodeCompletion, "POST /v1/completions", "Code completion request received");
     if let Some(user) = user {
         request.user.replace(user);
     }

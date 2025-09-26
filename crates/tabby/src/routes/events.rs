@@ -9,6 +9,8 @@ use hyper::StatusCode;
 use tabby_common::{
     api::event::{Event, EventLogger, LogEventRequest, SelectKind},
     axum::MaybeUser,
+    log_request,
+    logging::RequestCategory,
 };
 
 #[utoipa::path(
@@ -31,6 +33,7 @@ pub async fn log_event(
     Query(params): Query<HashMap<String, String>>,
     Json(request): Json<LogEventRequest>,
 ) -> StatusCode {
+    log_request!(RequestCategory::Other, "POST /v1/events", &format!("Event logging: {}", request.event_type));
     if request.event_type == "view" {
         logger.log(
             user,

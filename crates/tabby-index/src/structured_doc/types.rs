@@ -121,6 +121,7 @@ impl BuildStructuredDoc for StructuredDoc {
 }
 
 async fn build_tokens(embedding: Arc<dyn Embedding>, text: &str) -> Result<Vec<String>> {
+    tracing::info!(target: "embedding", "Embedding function called for text of length: {}", text.len());
     let embedding = match embedding.embed(text).await {
         Ok(embedding) => embedding,
         Err(err) => {

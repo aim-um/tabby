@@ -10,6 +10,7 @@ use axum::{
 use serde::Deserialize;
 use strum::IntoEnumIterator;
 use tabby_schema::auth::{AuthenticationService, OAuthError, OAuthProvider, OAuthResponse};
+use tabby_common::{log_request, logging::RequestCategory};
 use tracing::error;
 
 use crate::oauth;
@@ -35,6 +36,7 @@ async fn signin_handler(
     State(state): State<OAuthState>,
     Query(params): Query<SigninQueryParams>,
 ) -> Result<Redirect, StatusCode> {
+    log_request!(RequestCategory::Auth, "GET /oauth/signin", "OAuth signin request");
     let redirect_uri = oauth::new_oauth_client(params.provider, state)
         .get_authorization_url()
         .await;
@@ -55,6 +57,7 @@ async fn has_provider(auth: &Arc<dyn AuthenticationService>, x: &OAuthProvider) 
 }
 
 async fn providers_handler(state: State<OAuthState>) -> Json<Vec<OAuthProvider>> {
+    log_request!(RequestCategory::Auth, "GET /oauth/providers", "OAuth providers list");
     let mut providers = vec![];
 
     for x in OAuthProvider::iter() {
@@ -77,6 +80,7 @@ async fn github_oauth_handler(
     State(state): State<OAuthState>,
     Query(param): Query<GithubOAuthQueryParam>,
 ) -> Redirect {
+    log_request!(RequestCategory::Auth, "GET /oauth/callback/github", "GitHub OAuth callback");
     match_auth_result(
         OAuthProvider::Github,
         state.oauth(param.code, OAuthProvider::Github).await,
@@ -98,6 +102,7 @@ async fn google_oauth_handler(
     State(state): State<OAuthState>,
     Query(param): Query<GoogleOAuthQueryParam>,
 ) -> Redirect {
+    log_request!(RequestCategory::Auth, "GET /oauth/callback/google", "Google OAuth callback");
     if !param.error.is_empty() {
         return make_error_redirect(OAuthProvider::Google, param.error);
     }
@@ -118,6 +123,7 @@ async fn gitlab_oauth_handler(
     State(state): State<OAuthState>,
     Query(param): Query<GitlabOAuthQueryParam>,
 ) -> Redirect {
+    log_request!(RequestCategory::Auth, "GET /oauth/callback/gitlab", "GitLab OAuth callback");
     match_auth_result(
         OAuthProvider::Gitlab,
         state.oauth(param.code, OAuthProvider::Gitlab).await,

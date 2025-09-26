@@ -4,6 +4,7 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use tabby_common::api::server_setting::ServerSetting;
 use utoipa::ToSchema;
+use tabby_common::{log_request, logging::RequestCategory};
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
 pub struct ModelInfo {
@@ -50,5 +51,6 @@ impl From<tabby_common::config::Config> for ModelInfo {
     )
 )]
 pub async fn models(State(state): State<Arc<ModelInfo>>) -> Json<ModelInfo> {
+    log_request!(RequestCategory::Models, "GET /v1beta/models", "Models list request received");
     Json(state.as_ref().clone())
 }

@@ -11,6 +11,7 @@ use axum::{
 };
 use axum_extra::TypedHeader;
 use tabby_common::api::event::LogEntry;
+use tabby_common::{log_request, logging::RequestCategory};
 use tabby_schema::ServiceLocator;
 use tarpc::server::{BaseChannel, Channel};
 
@@ -36,6 +37,7 @@ pub(crate) async fn ws_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     TypedHeader(request): TypedHeader<ConnectHubRequest>,
 ) -> impl IntoResponse {
+    log_request!(RequestCategory::WebSocket, "GET /hub", "WebSocket connection request");
     let unauthorized = axum::response::Response::builder()
         .status(StatusCode::UNAUTHORIZED)
         .body(Body::empty())

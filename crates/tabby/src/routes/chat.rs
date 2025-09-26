@@ -14,6 +14,7 @@ use tabby_common::{
     axum::MaybeUser,
 };
 use tabby_inference::ChatCompletionStream;
+use tabby_common::{log_request, logging::RequestCategory};
 use tracing::{error, instrument, warn};
 
 #[utoipa::path(
@@ -46,6 +47,7 @@ pub async fn chat_completions(
     TypedHeader(MaybeUser(user)): TypedHeader<MaybeUser>,
     Json(mut request): Json<async_openai_alt::types::CreateChatCompletionRequest>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, anyhow::Error>>>, StatusCode> {
+    log_request!(RequestCategory::ChatCompletion, "POST /v1/chat/completions", "Chat completion request received");
     if let Some(user) = user {
         request.user.replace(user);
     }

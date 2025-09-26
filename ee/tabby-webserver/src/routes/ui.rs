@@ -3,6 +3,7 @@ use axum::{
     http::{header, StatusCode, Uri},
     response::{IntoResponse, Response},
 };
+use tabby_common::{log_request, logging::RequestCategory};
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "./ui"]
@@ -54,7 +55,8 @@ fn set_path(path: &mut String, query: Option<&str>, base: &str) {
     format!("{base}.html").clone_into(path);
 }
 
-pub async fn handler(uri: Uri) -> impl IntoResponse {
+    pub async fn handler(uri: Uri) -> impl IntoResponse {
+    log_request!(RequestCategory::UI, "GET /* (ui)", "UI request received");
     let mut path = uri.path().trim_start_matches('/').to_string();
     let query = uri.query();
     if path.is_empty() {

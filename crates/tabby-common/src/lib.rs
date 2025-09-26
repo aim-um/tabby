@@ -6,6 +6,7 @@ pub mod config;
 pub mod constants;
 pub mod index;
 pub mod languages;
+pub mod logging;
 pub mod path;
 pub mod registry;
 pub mod terminal;

@@ -17,8 +17,9 @@ use axum::{
 use juniper::ID;
 use juniper_axum::{graphiql, playground};
 use tabby_common::api::server_setting::ServerSetting;
+use tabby_common::{log_request, logging::RequestCategory};
 use tabby_schema::{
-    auth::AuthenticationService, create_schema, job::JobService, setting::SettingService, Schema,
+    auth::AuthenticationService, create_schema, job::JobService, Schema,
     ServiceLocator,
 };
 use tower::util::ServiceExt;
@@ -188,6 +189,7 @@ pub(crate) async fn require_registration_token(
 async fn server_setting(
     State(locator): State<Arc<dyn ServiceLocator>>,
 ) -> Result<Json<ServerSetting>, StatusCode> {
+    log_request!(RequestCategory::Settings, "GET /v1beta/server_setting", "Server settings request");
     let security_setting = match locator.setting().read_security_setting().await {
         Ok(x) => x,
         Err(err) => {
@@ -205,6 +207,7 @@ async fn avatar(
     State(state): State<Arc<dyn AuthenticationService>>,
     Path(id): Path<ID>,
 ) -> Result<Response<Body>, StatusCode> {
+    log_request!(RequestCategory::UserManagement, &format!("GET /avatar/{}", id), "User avatar request");
     let avatar = state
         .get_user_avatar(&id)
         .await

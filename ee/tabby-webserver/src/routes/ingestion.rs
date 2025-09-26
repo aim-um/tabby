@@ -6,6 +6,7 @@ use axum::{
 };
 use hyper::StatusCode;
 use tabby_common::api::ingestion::{IngestionRequest, IngestionResponse};
+use tabby_common::{log_request, logging::RequestCategory};
 use tabby_schema::ingestion::IngestionService;
 use tracing::{error, instrument, warn};
 use validator::Validate;
@@ -34,6 +35,7 @@ pub async fn ingestion(
     State(state): State<Arc<IngestionState>>,
     Json(request): Json<IngestionRequest>,
 ) -> Result<(StatusCode, Json<IngestionResponse>), StatusCode> {
+    log_request!(RequestCategory::Ingestion, "POST /v1beta/ingestion", "Ingestion request received");
     if let Err(e) = request.validate() {
         warn!("Invalid request: {}", e);
         return Err(StatusCode::BAD_REQUEST);
@@ -71,6 +73,7 @@ pub async fn delete_ingestion_source(
     State(state): State<Arc<IngestionState>>,
     Path(source): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
+    log_request!(RequestCategory::Ingestion, &format!("DELETE /v1beta/ingestion/{}", source), "Delete ingestion source");
     if source.is_empty() {
         warn!("Invalid request: source is empty");
         return Err(StatusCode::BAD_REQUEST);
@@ -108,6 +111,7 @@ pub async fn delete_ingestion(
     State(state): State<Arc<IngestionState>>,
     Path((source, id)): Path<(String, String)>,
 ) -> Result<StatusCode, StatusCode> {
+    log_request!(RequestCategory::Ingestion, &format!("DELETE /v1beta/ingestion/{}/{}", source, id), "Delete ingestion item");
     if source.is_empty() || id.is_empty() {
         warn!("Invalid request: source or id is empty");
         return Err(StatusCode::BAD_REQUEST);

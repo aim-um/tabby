@@ -63,7 +63,8 @@ use tabby_inference::{
     ChatCompletionStream, CompletionOptionsBuilder, CompletionStream, Embedding as EmbeddingService,
 };
 use thread::{CreateThreadAndRunInput, CreateThreadRunInput, ThreadRunStream, ThreadService};
-use tracing::{error, warn};
+use tracing::{error, info, warn};
+use tabby_common::{log_request, logging::RequestCategory};
 use user_group::{
     CreateUserGroupInput, UpsertUserGroupMembershipInput, UserGroup, UserGroupService,
 };
@@ -213,12 +214,14 @@ impl<S: ScalarValue> IntoFieldError<S> for TestModelConnectionError {
 }
 
 fn check_claims(ctx: &Context) -> Result<&JWTPayload, CoreError> {
+    log_request!(RequestCategory::GraphQLUserQueries, "GraphQL check_claims", "Checking claims");
     ctx.claims
         .as_ref()
         .ok_or(CoreError::Unauthorized("You're not logged in"))
 }
 
 async fn check_admin(ctx: &Context) -> Result<(), CoreError> {
+    log_request!(RequestCategory::GraphQLUserQueries, "GraphQL check_admin", "Checking admin");
     let user = check_user(ctx).await?;
     if !user.is_admin {
         return Err(CoreError::Forbidden("You must be admin to proceed"));
@@ -228,10 +231,12 @@ async fn check_admin(ctx: &Context) -> Result<(), CoreError> {
 }
 
 async fn check_user(ctx: &Context) -> Result<UserSecured, CoreError> {
+    log_request!(RequestCategory::GraphQLUserQueries, "GraphQL check_user", "Checking user");
     check_user_and_auth_token(ctx, false).await
 }
 
 async fn check_user_allow_auth_token(ctx: &Context) -> Result<UserSecured, CoreError> {
+    log_request!(RequestCategory::GraphQLUserQueries, "GraphQL check_user_allow_auth_token", "Checking user allow auth token");
     check_user_and_auth_token(ctx, true).await
 }
 
@@ -245,11 +250,13 @@ async fn check_user_and_auth_token(
             "Invoking this API with an auth token is not allowed",
         ));
     }
+    log_request!(RequestCategory::GraphQLUserQueries, "GraphQL check_user_and_auth_token", "Checking user and auth token");
     let user = ctx.locator.auth().get_user(&claims.sub).await?;
     Ok(user)
 }
 
 async fn check_license(ctx: &Context, license_type: &[LicenseType]) -> Result<(), CoreError> {
+    log_request!(RequestCategory::GraphQLUserQueries, "GraphQL check_license", "Checking license");
     let license = ctx.locator.license().read().await?;
 
     if !license_type.contains(&license.r#type) {
@@ -282,6 +289,7 @@ pub struct ChatCompletionMessage {
 
 impl From<ChatCompletionRequestMessage> for ChatCompletionMessage {
     fn from(x: ChatCompletionRequestMessage) -> Self {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL ChatCompletionMessage", "ChatCompletionMessage");
         match x {
             ChatCompletionRequestMessage::User(x) => ChatCompletionMessage {
                 role: "user".into(),
@@ -322,11 +330,13 @@ pub struct Query;
 #[graphql_object(context = Context)]
 impl Query {
     async fn registration_token(ctx: &Context) -> Result<String> {
+        log_request!(RequestCategory::Registration, "GraphQL registration_token", "Registration token query");
         check_admin(ctx).await?;
         ctx.locator.worker().read_registration_token().await
     }
 
     async fn me(ctx: &Context) -> Result<UserSecured> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL me", "User profile query");
         check_user_allow_auth_token(ctx).await
     }
 
@@ -339,6 +349,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<UserValue>> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Query", "users");
         check_user(ctx).await?;
         relay::query_async(
             after,
@@ -363,6 +374,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<Invitation>> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Query", "invitations");
         check_admin(ctx).await?;
         relay::query_async(
             after,
@@ -388,6 +400,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<JobRun>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "job_runs");
         check_admin(ctx).await?;
         relay::query_async(
             after,
@@ -405,25 +418,30 @@ impl Query {
     }
 
     async fn job_run_stats(ctx: &Context, jobs: Option<Vec<String>>) -> Result<JobStats> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "job_run_stats");
         ctx.locator.job().compute_stats(jobs).await
     }
 
     async fn email_setting(ctx: &Context) -> Result<Option<EmailSetting>> {
+        log_request!(RequestCategory::GraphQLSettings, "GraphQL Query", "email_setting");
         check_admin(ctx).await?;
         ctx.locator.email().read_setting().await
     }
 
     async fn network_setting(ctx: &Context) -> Result<NetworkSetting> {
+        log_request!(RequestCategory::GraphQLSettings, "GraphQL Query", "network_setting");
         check_admin(ctx).await?;
         ctx.locator.setting().read_network_setting().await
     }
 
     async fn security_setting(ctx: &Context) -> Result<SecuritySetting> {
+        log_request!(RequestCategory::GraphQLSettings, "GraphQL Query", "security_setting");
         check_admin(ctx).await?;
         ctx.locator.setting().read_security_setting().await
     }
 
     async fn branding_setting(ctx: &Context) -> Result<BrandingSetting> {
+        log_request!(RequestCategory::GraphQLSettings, "GraphQL Query", "branding_setting");
         let license = ctx.locator.license().read().await?;
         license.ensure_available_features(license::LicenseFeature::CustomLogo)?;
         ctx.locator.setting().read_branding_setting().await
@@ -437,6 +455,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<repository::GitRepository>> {
+        log_request!(RequestCategory::RepositoryList, "GraphQL Query", "git_repositories");
         check_admin(ctx).await?;
         relay::query_async(
             after,
@@ -462,6 +481,7 @@ impl Query {
         rev: Option<String>,
         pattern: String,
     ) -> Result<Vec<FileEntrySearchResult>> {
+        log_request!(RequestCategory::GraphQLRepositorySearch, "GraphQL repository_search", "Repository search query");
         let user = check_user(ctx).await?;
         ctx.locator
             .repository()
@@ -488,6 +508,7 @@ impl Query {
         rev: Option<String>,
         query: String,
     ) -> Result<RepositoryGrepOutput> {
+        log_request!(RequestCategory::GraphQLRepositoryGrep, "GraphQL repository_grep", "Repository grep query");
         let user = check_user(ctx).await?;
 
         let start_time = chrono::offset::Utc::now();
@@ -502,6 +523,7 @@ impl Query {
     }
 
     async fn auth_providers(ctx: &Context) -> Result<Vec<AuthProvider>> {
+        log_request!(RequestCategory::GraphQLAuth, "GraphQL Query", "auth_providers");
         let mut providers = vec![];
 
         let auth = ctx.locator.auth();
@@ -533,16 +555,19 @@ impl Query {
     }
 
     async fn oauth_callback_url(ctx: &Context, provider: OAuthProvider) -> Result<String> {
+        log_request!(RequestCategory::GraphQLAuth, "GraphQL Query", "oauth_callback_url");
         check_admin(ctx).await?;
         ctx.locator.auth().oauth_callback_url(provider).await
     }
 
     async fn ldap_credential(ctx: &Context) -> Result<Option<LdapCredential>> {
+        log_request!(RequestCategory::GraphQLAuth, "GraphQL Query", "ldap_credential");
         check_admin(ctx).await?;
         ctx.locator.auth().read_ldap_credential().await
     }
 
     async fn server_info(ctx: &Context) -> Result<ServerInfo> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "server_info");
         Ok(ServerInfo {
             is_admin_initialized: ctx.locator.auth().is_admin_initialized().await?,
             is_chat_enabled: ctx.locator.worker().is_chat_enabled().await?,
@@ -559,11 +584,13 @@ impl Query {
     }
 
     async fn license(ctx: &Context) -> Result<LicenseInfo> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "license");
         ctx.locator.license().read().await
     }
 
     // FIXME(meng): This is a temporary solution to expose the list of jobs, we should consider switching to a enum based approach.
     async fn jobs() -> Result<Vec<String>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "jobs");
         Ok(
             vec!["scheduler_git", "scheduler_github_gitlab", "web_crawler"]
                 .into_iter()
@@ -576,6 +603,7 @@ impl Query {
         ctx: &Context,
         users: Option<Vec<ID>>,
     ) -> Result<Vec<CompletionStats>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "daily_stats_in_past_year");
         let users = users.unwrap_or_default();
         let user = check_user(ctx).await?;
         user.policy.check_read_analytic(&users)?;
@@ -589,6 +617,7 @@ impl Query {
         users: Option<Vec<ID>>,
         languages: Option<Vec<analytic::Language>>,
     ) -> Result<Vec<CompletionStats>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "daily_stats");
         let users = users.unwrap_or_default();
         let user = check_user(ctx).await?;
         user.policy.check_read_analytic(&users)?;
@@ -602,6 +631,7 @@ impl Query {
         ctx: &Context,
         users: Option<Vec<ID>>,
     ) -> Result<Vec<ChatCompletionStats>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "chat_daily_stats_in_past_year");
         let users = users.unwrap_or_default();
         let user = check_user(ctx).await?;
         user.policy.check_read_analytic(&users)?;
@@ -617,6 +647,7 @@ impl Query {
         end: DateTime<Utc>,
         users: Option<Vec<ID>>,
     ) -> Result<Vec<ChatCompletionStats>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "chat_daily_stats");
         let users = users.unwrap_or_default();
         let user = check_user(ctx).await?;
         user.policy.check_read_analytic(&users)?;
@@ -640,6 +671,7 @@ impl Query {
         start: DateTime<Utc>,
         end: DateTime<Utc>,
     ) -> Result<Connection<UserEvent>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "user_events");
         check_admin(ctx).await?;
         relay::query_async(
             after,
@@ -665,16 +697,19 @@ impl Query {
     }
 
     async fn notifications(ctx: &Context) -> Result<Vec<notification::Notification>> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL Query", "notifications");
         let user = check_user(ctx).await?;
         ctx.locator.notification().list(&user.id).await
     }
 
     async fn disk_usage_stats(ctx: &Context) -> Result<DiskUsageStats> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "disk_usage_stats");
         check_admin(ctx).await?;
         ctx.locator.analytic().disk_usage_stats().await
     }
 
     async fn repository_list(ctx: &Context) -> Result<Vec<Repository>> {
+        log_request!(RequestCategory::RepositoryList, "GraphQL Query", "repository_list");
         let user = check_user_allow_auth_token(ctx).await?;
 
         ctx.locator
@@ -684,6 +719,7 @@ impl Query {
     }
 
     async fn context_info(ctx: &Context) -> Result<ContextInfo> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "context_info");
         let user = check_user_allow_auth_token(ctx).await?;
         ctx.locator.context().read(Some(&user.policy)).await
     }
@@ -697,6 +733,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<Integration>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "integrations");
         check_admin(ctx).await?;
         query_async(
             after,
@@ -723,6 +760,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<ProvidedRepository>> {
+        log_request!(RequestCategory::RepositoryList, "GraphQL Query", "integrated_repositories");
         check_admin(ctx).await?;
         query_async(
             after,
@@ -744,6 +782,7 @@ impl Query {
         ctx: &Context,
         sources: Option<Vec<String>>,
     ) -> Result<Vec<IngestionStats>> {
+        log_request!(RequestCategory::Ingestion, "GraphQL Query", "ingestion_status");
         check_admin(ctx).await?;
         ctx.locator.ingestion().stats(sources).await
     }
@@ -757,6 +796,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<thread::Thread>> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL Query", "threads");
         let user = check_user_allow_auth_token(ctx).await?;
 
         let threads = relay::query_async(
@@ -789,6 +829,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<thread::Thread>> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL Query", "my_threads");
         let user = check_user_allow_auth_token(ctx).await?;
         relay::query_async(
             after,
@@ -816,6 +857,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<thread::Message>> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL Query", "thread_messages");
         let user = check_user_allow_auth_token(ctx).await?;
 
         let thread = ctx
@@ -851,6 +893,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<page::Page>> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL Query", "pages");
         check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -881,6 +924,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<page::PageSection>> {
+        log_request!(RequestCategory::GraphQLUserQueries, "GraphQL Query", "page_sections");
         check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -911,6 +955,7 @@ impl Query {
         first: Option<i32>,
         last: Option<i32>,
     ) -> Result<Connection<CustomWebDocument>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "custom_web_documents");
         check_admin(ctx).await?;
         query_async(
             after,
@@ -935,6 +980,7 @@ impl Query {
         last: Option<i32>,
         is_active: Option<bool>,
     ) -> Result<Connection<PresetWebDocument>> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "preset_web_documents");
         check_admin(ctx).await?;
         query_async(
             after,
@@ -953,6 +999,7 @@ impl Query {
 
     /// List user groups.
     async fn user_groups(ctx: &Context) -> Result<Vec<UserGroup>> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Query", "user_groups");
         check_user(ctx).await?;
         ctx.locator.user_group().list().await
     }
@@ -975,6 +1022,7 @@ impl Query {
         ctx: &Context,
         backend: ModelHealthBackend,
     ) -> Result<ModelBackendHealthInfo, TestModelConnectionError> {
+        log_request!(RequestCategory::GraphQLSystem, "GraphQL Query", "test_model_connection");
         check_admin(ctx).await?;
 
         // count request time in milliseconds
@@ -1047,6 +1095,7 @@ impl Query {
         ctx: &Context,
         source_id: String,
     ) -> Result<Vec<String>, CoreError> {
+        log_request!(RequestCategory::GraphQLRepositorySearch, "GraphQL Query", "read_repository_related_questions");
         let user = check_user(ctx).await?;
         ctx.locator
             .repository()
@@ -1077,6 +1126,7 @@ pub struct Mutation;
 #[graphql_object(context = Context)]
 impl Mutation {
     async fn reset_registration_token(ctx: &Context) -> Result<String> {
+        log_request!(RequestCategory::Registration, "GraphQL Mutation", "reset_registration_token");
         check_admin(ctx).await?;
         ctx.locator.worker().reset_registration_token().await
     }
@@ -1090,6 +1140,7 @@ impl Mutation {
     }
 
     async fn generate_reset_password_url(ctx: &Context, user_id: ID) -> Result<String> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Mutation", "generate_reset_password_url");
         check_admin(ctx).await?;
         ctx.locator
             .auth()
@@ -1110,6 +1161,7 @@ impl Mutation {
     }
 
     async fn password_reset(ctx: &Context, input: PasswordResetInput) -> Result<bool> {
+        log_request!(RequestCategory::Auth, "GraphQL Mutation", "password_reset");
         input.validate()?;
         ctx.locator
             .auth()
@@ -1119,6 +1171,7 @@ impl Mutation {
     }
 
     async fn password_change(ctx: &Context, input: PasswordChangeInput) -> Result<bool> {
+        log_request!(RequestCategory::Auth, "GraphQL Mutation", "password_change");
         let claims = check_claims(ctx)?;
         input.validate()?;
         ctx.locator
@@ -1133,6 +1186,7 @@ impl Mutation {
     }
 
     async fn reset_user_auth_token(ctx: &Context) -> Result<bool> {
+        log_request!(RequestCategory::TokenAuth, "GraphQL Mutation", "reset_user_auth_token");
         let claims = check_claims(ctx)?;
         ctx.locator
             .auth()
@@ -1142,12 +1196,14 @@ impl Mutation {
     }
 
     async fn logout_all_sessions(ctx: &Context) -> Result<bool> {
+        log_request!(RequestCategory::Auth, "GraphQL Mutation", "logout_all_sessions");
         let claims = check_claims(ctx)?;
         ctx.locator.auth().logout_all_sessions(&claims.sub).await?;
         Ok(true)
     }
 
     async fn update_user_active(ctx: &Context, id: ID, active: bool) -> Result<bool> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Mutation", "update_user_active");
         check_admin(ctx).await?;
         if ctx.claims.as_ref().is_some_and(|c| c.sub == id) {
             return Err(CoreError::Forbidden(
@@ -1159,6 +1215,7 @@ impl Mutation {
     }
 
     async fn update_user_role(ctx: &Context, id: ID, is_admin: bool) -> Result<bool> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Mutation", "update_user_role");
         check_admin(ctx).await?;
         if ctx.claims.as_ref().is_some_and(|c| c.sub == id) {
             return Err(CoreError::Forbidden("You cannot update your own role"));
@@ -1172,6 +1229,7 @@ impl Mutation {
         id: ID,
         avatar_base64: Option<String>,
     ) -> Result<bool> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Mutation", "upload_user_avatar_base64");
         let claims = check_claims(ctx)?;
         if claims.sub != id {
             return Err(CoreError::Unauthorized(
@@ -1190,6 +1248,7 @@ impl Mutation {
     }
 
     async fn update_user_name(ctx: &Context, id: ID, name: String) -> Result<bool> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Mutation", "update_user_name");
         let claims = check_claims(ctx)?;
         if claims.sub != id {
             return Err(CoreError::Unauthorized(
@@ -1210,6 +1269,7 @@ impl Mutation {
         invitation_code: Option<String>,
         name: String,
     ) -> Result<RegisterResponse> {
+        log_request!(RequestCategory::Registration, "GraphQL Mutation", "register");
         let input = auth::RegisterInput {
             email,
             password1,
@@ -1228,6 +1288,7 @@ impl Mutation {
         email: String,
         password: String,
     ) -> Result<TokenAuthResponse> {
+        log_request!(RequestCategory::TokenAuth, "GraphQL Mutation", "token_auth");
         let input = auth::TokenAuthInput { email, password };
         input.validate()?;
         ctx.locator
@@ -1241,6 +1302,7 @@ impl Mutation {
         user_id: String,
         password: String,
     ) -> Result<TokenAuthResponse> {
+        log_request!(RequestCategory::TokenAuth, "GraphQL Mutation", "token_auth_ldap");
         let input = auth::TokenAuthLdapInput {
             user_id: &user_id,
             password: &password,
@@ -1253,27 +1315,32 @@ impl Mutation {
     }
 
     async fn verify_token(ctx: &Context, token: String) -> Result<bool> {
+        log_request!(RequestCategory::TokenAuth, "GraphQL Mutation", "verify_token");
         ctx.locator.auth().verify_access_token(&token).await?;
         Ok(true)
     }
 
     async fn refresh_token(ctx: &Context, refresh_token: String) -> Result<RefreshTokenResponse> {
+        log_request!(RequestCategory::TokenRefresh, "GraphQL Mutation", "refresh_token");
         ctx.locator.auth().refresh_token(refresh_token).await
     }
 
     async fn create_invitation(ctx: &Context, email: String) -> Result<ID> {
+        log_request!(RequestCategory::UserManagement, "GraphQL Mutation", "create_invitation");
         check_admin(ctx).await?;
         let invitation = ctx.locator.auth().create_invitation(email.clone()).await?;
         Ok(invitation.id)
     }
 
     async fn send_test_email(ctx: &Context, to: String) -> Result<bool> {
+        info!(target: "gql", field = "send_test_email", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.email().send_test(to).await?;
         Ok(true)
     }
 
     async fn mark_notifications_read(ctx: &Context, notification_id: Option<ID>) -> Result<bool> {
+        info!(target: "gql", field = "mark_notifications_read", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         ctx.locator
@@ -1284,6 +1351,7 @@ impl Mutation {
     }
 
     async fn create_git_repository(ctx: &Context, name: String, git_url: String) -> Result<ID> {
+        log_request!(RequestCategory::RepositoryIndex, "GraphQL Mutation", "create_git_repository");
         check_admin(ctx).await?;
         let input = repository::CreateGitRepositoryInput { name, git_url };
         input.validate()?;
@@ -1295,6 +1363,7 @@ impl Mutation {
     }
 
     async fn delete_git_repository(ctx: &Context, id: ID) -> Result<bool> {
+        log_request!(RequestCategory::RepositoryIndex, "GraphQL Mutation", "delete_git_repository");
         check_admin(ctx).await?;
         ctx.locator.repository().git().delete(&id).await
     }
@@ -1305,6 +1374,7 @@ impl Mutation {
         name: String,
         git_url: String,
     ) -> Result<bool> {
+        log_request!(RequestCategory::RepositoryIndex, "GraphQL Mutation", "update_git_repository");
         check_admin(ctx).await?;
         ctx.locator
             .repository()
@@ -1314,6 +1384,7 @@ impl Mutation {
     }
 
     async fn delete_invitation(ctx: &Context, id: ID) -> Result<ID> {
+        info!(target: "gql", field = "delete_invitation", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.auth().delete_invitation(&id).await
     }
@@ -1322,6 +1393,7 @@ impl Mutation {
         ctx: &Context,
         input: UpdateOAuthCredentialInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_oauth_credential", "GraphQL Mutation received");
         check_admin(ctx).await?;
         check_license(ctx, &[LicenseType::Enterprise]).await?;
         input.validate()?;
@@ -1330,12 +1402,14 @@ impl Mutation {
     }
 
     async fn delete_oauth_credential(ctx: &Context, provider: OAuthProvider) -> Result<bool> {
+        info!(target: "gql", field = "delete_oauth_credential", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.auth().delete_oauth_credential(provider).await?;
         Ok(true)
     }
 
     async fn test_ldap_connection(ctx: &Context, input: UpdateLdapCredentialInput) -> Result<bool> {
+        info!(target: "gql", field = "test_ldap_connection", "GraphQL Mutation received");
         check_admin(ctx).await?;
         check_license(ctx, &[LicenseType::Enterprise]).await?;
         ctx.locator.auth().test_ldap_connection(input).await?;
@@ -1346,6 +1420,7 @@ impl Mutation {
         ctx: &Context,
         input: UpdateLdapCredentialInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_ldap_credential", "GraphQL Mutation received");
         check_admin(ctx).await?;
         check_license(ctx, &[LicenseType::Enterprise]).await?;
         input.validate()?;
@@ -1355,12 +1430,14 @@ impl Mutation {
     }
 
     async fn delete_ldap_credential(ctx: &Context) -> Result<bool> {
+        info!(target: "gql", field = "delete_ldap_credential", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.auth().delete_ldap_credential().await?;
         Ok(true)
     }
 
     async fn update_email_setting(ctx: &Context, input: EmailSettingInput) -> Result<bool> {
+        info!(target: "gql", field = "update_email_setting", "GraphQL Mutation received");
         check_admin(ctx).await?;
         input.validate()?;
         ctx.locator.email().update_setting(input).await?;
@@ -1368,6 +1445,7 @@ impl Mutation {
     }
 
     async fn update_security_setting(ctx: &Context, input: SecuritySettingInput) -> Result<bool> {
+        info!(target: "gql", field = "update_security_setting", "GraphQL Mutation received");
         check_admin(ctx).await?;
         check_license(ctx, &[LicenseType::Enterprise]).await?;
         input.validate()?;
@@ -1376,6 +1454,7 @@ impl Mutation {
     }
 
     async fn update_network_setting(ctx: &Context, input: NetworkSettingInput) -> Result<bool> {
+        info!(target: "gql", field = "update_network_setting", "GraphQL Mutation received");
         check_admin(ctx).await?;
         input.validate()?;
         ctx.locator.setting().update_network_setting(input).await?;
@@ -1386,6 +1465,7 @@ impl Mutation {
         ctx: &Context,
         input: setting::BrandingSettingInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_branding_setting", "GraphQL Mutation received");
         check_admin(ctx).await?;
         let license = ctx.locator.license().read().await?;
         license.ensure_available_features(license::LicenseFeature::CustomLogo)?;
@@ -1395,24 +1475,28 @@ impl Mutation {
     }
 
     async fn delete_email_setting(ctx: &Context) -> Result<bool> {
+        info!(target: "gql", field = "delete_email_setting", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.email().delete_setting().await?;
         Ok(true)
     }
 
     async fn upload_license(ctx: &Context, license: String) -> Result<bool> {
+        info!(target: "gql", field = "upload_license", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.license().update(license).await?;
         Ok(true)
     }
 
     async fn reset_license(ctx: &Context) -> Result<bool> {
+        info!(target: "gql", field = "reset_license", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.license().reset().await?;
         Ok(true)
     }
 
     async fn create_integration(ctx: &Context, input: CreateIntegrationInput) -> Result<ID> {
+        info!(target: "gql", field = "create_integration", "GraphQL Mutation received");
         check_admin(ctx).await?;
         input.validate()?;
         let id = ctx
@@ -1429,8 +1513,9 @@ impl Mutation {
     }
 
     async fn update_integration(ctx: &Context, input: UpdateIntegrationInput) -> Result<bool> {
+        info!(target: "gql", field = "update_integration", "GraphQL Mutation received");
         check_admin(ctx).await?;
-        input.validate()?;
+        input.validate()?;  
         ctx.locator
             .integration()
             .update_integration(
@@ -1445,6 +1530,7 @@ impl Mutation {
     }
 
     async fn delete_integration(ctx: &Context, id: ID, kind: IntegrationKind) -> Result<bool> {
+        info!(target: "gql", field = "delete_integration", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator
             .integration()
@@ -1458,6 +1544,7 @@ impl Mutation {
         id: ID,
         active: bool,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_integrated_repository_active", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator
             .repository()
@@ -1469,6 +1556,7 @@ impl Mutation {
 
     /// Trigger a job run given its param string.
     async fn trigger_job_run(ctx: &Context, command: String) -> Result<ID> {
+        info!(target: "gql", field = "trigger_job_run", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.job().trigger(command).await
     }
@@ -1480,6 +1568,7 @@ impl Mutation {
         user_message_id: ID,
         assistant_message_id: ID,
     ) -> Result<bool> {
+        info!(target: "gql", field = "delete_thread_message_pair", "GraphQL Mutation received");
         let user = check_user_allow_auth_token(ctx).await?;
         let svc = ctx.locator.thread();
         let Some(thread) = svc.get(&thread_id).await? else {
@@ -1496,6 +1585,7 @@ impl Mutation {
     }
 
     async fn delete_thread(ctx: &Context, id: ID) -> Result<bool> {
+        info!(target: "gql", field = "delete_thread", "GraphQL Mutation received");
         let user = check_user_allow_auth_token(ctx).await?;
         let svc = ctx.locator.thread();
         let Some(thread) = svc.get(&id).await? else {
@@ -1510,6 +1600,7 @@ impl Mutation {
 
     /// Turn on persisted status for a thread.
     async fn set_thread_persisted(ctx: &Context, thread_id: ID) -> Result<bool> {
+        info!(target: "gql", field = "set_thread_persisted", "GraphQL Mutation received");
         let user = check_user_allow_auth_token(ctx).await?;
         let svc = ctx.locator.thread();
         let Some(thread) = svc.get(&thread_id).await? else {
@@ -1527,6 +1618,7 @@ impl Mutation {
         ctx: &Context,
         input: thread::UpdateMessageInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_thread_message", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
         input.validate()?;
 
@@ -1543,6 +1635,7 @@ impl Mutation {
 
     // page mutations
     async fn update_page_title(ctx: &Context, input: UpdatePageTitleInput) -> Result<bool> {
+        info!(target: "gql", field = "update_page_title", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1561,6 +1654,7 @@ impl Mutation {
     }
 
     async fn update_page_content(ctx: &Context, input: UpdatePageContentInput) -> Result<bool> {
+        info!(target: "gql", field = "update_page_content", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1584,6 +1678,7 @@ impl Mutation {
         ctx: &Context,
         input: UpdatePageSectionTitleInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_page_section_title", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1608,6 +1703,7 @@ impl Mutation {
         ctx: &Context,
         input: UpdatePageSectionContentInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "update_page_section_content", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1628,6 +1724,7 @@ impl Mutation {
 
     /// delete a page and all its sections.
     async fn delete_page(ctx: &Context, id: ID) -> Result<bool> {
+        info!(target: "gql", field = "delete_page", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1644,6 +1741,7 @@ impl Mutation {
 
     /// delete a single page section.
     async fn delete_page_section(ctx: &Context, section_id: ID) -> Result<bool> {
+        info!(target: "gql", field = "delete_page_section", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1664,6 +1762,7 @@ impl Mutation {
         id: ID,
         direction: page::MoveSectionDirection,
     ) -> Result<bool> {
+        info!(target: "gql", field = "move_page_section", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1683,6 +1782,7 @@ impl Mutation {
     }
 
     async fn create_custom_document(ctx: &Context, input: CreateCustomDocumentInput) -> Result<ID> {
+        info!(target: "gql", field = "create_custom_document", "GraphQL Mutation received");
         check_admin(ctx).await?;
         input.validate()?;
         let id = ctx
@@ -1694,6 +1794,7 @@ impl Mutation {
     }
 
     async fn delete_custom_document(ctx: &Context, id: ID) -> Result<bool> {
+        info!(target: "gql", field = "delete_custom_document", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator
             .web_documents()
@@ -1706,6 +1807,7 @@ impl Mutation {
         ctx: &Context,
         input: SetPresetDocumentActiveInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "set_preset_document_active", "GraphQL Mutation received");
         check_admin(ctx).await?;
         input.validate()?;
         ctx.locator
@@ -1716,6 +1818,7 @@ impl Mutation {
     }
 
     async fn create_user_group(ctx: &Context, input: CreateUserGroupInput) -> Result<ID> {
+        info!(target: "gql", field = "create_user_group", "GraphQL Mutation received");
         check_admin(ctx).await?;
         input.validate()?;
         let id = ctx.locator.user_group().create(&input).await?;
@@ -1723,6 +1826,7 @@ impl Mutation {
     }
 
     async fn delete_user_group(ctx: &Context, id: ID) -> Result<bool> {
+        info!(target: "gql", field = "delete_user_group", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator.user_group().delete(&id).await?;
         Ok(true)
@@ -1732,6 +1836,7 @@ impl Mutation {
         ctx: &Context,
         input: UpsertUserGroupMembershipInput,
     ) -> Result<bool> {
+        info!(target: "gql", field = "upsert_user_group_membership", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
         user.policy
             .check_upsert_user_group_membership(&input)
@@ -1747,6 +1852,7 @@ impl Mutation {
         user_group_id: ID,
         user_id: ID,
     ) -> Result<bool> {
+        info!(target: "gql", field = "delete_user_group_membership", "GraphQL Mutation received");
         let user = check_user(ctx).await?;
         user.policy
             .check_delete_user_group_membership(&user_group_id, &user_id)
@@ -1764,6 +1870,7 @@ impl Mutation {
         source_id: String,
         user_group_id: ID,
     ) -> Result<bool> {
+        info!(target: "gql", field = "grant_source_id_read_access", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator
             .access_policy()
@@ -1777,6 +1884,7 @@ impl Mutation {
         source_id: String,
         user_group_id: ID,
     ) -> Result<bool> {
+        info!(target: "gql", field = "revoke_source_id_read_access", "GraphQL Mutation received");
         check_admin(ctx).await?;
         ctx.locator
             .access_policy()
@@ -1830,6 +1938,7 @@ impl Subscription {
         ctx: &Context,
         input: CreateThreadAndRunInput,
     ) -> Result<ThreadRunStream> {
+        log_request!(RequestCategory::GraphQLThreadRun, "GraphQL Subscription", "create_thread_and_run");
         let user = check_user_allow_auth_token(ctx).await?;
         input.validate()?;
 
@@ -1853,6 +1962,7 @@ impl Subscription {
         ctx: &Context,
         input: CreateThreadRunInput,
     ) -> Result<ThreadRunStream> {
+        log_request!(RequestCategory::GraphQLThreadRun, "GraphQL create_thread_run", "Thread run creation");
         let user = check_user_allow_auth_token(ctx).await?;
         input.validate()?;
 
@@ -1882,6 +1992,7 @@ impl Subscription {
     }
 
     async fn create_page_run(ctx: &Context, input: CreatePageRunInput) -> Result<PageRunStream> {
+        log_request!(RequestCategory::GraphQLPageRun, "GraphQL Subscription", "create_page_run");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1903,6 +2014,7 @@ impl Subscription {
         ctx: &Context,
         input: CreateThreadToPageRunInput,
     ) -> Result<ThreadToPageRunStream> {
+        log_request!(RequestCategory::GraphQLPageRun, "GraphQL Subscription", "create_thread_to_page_run");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
@@ -1920,6 +2032,7 @@ impl Subscription {
         ctx: &Context,
         input: CreatePageSectionRunInput,
     ) -> Result<SectionRunStream> {
+        log_request!(RequestCategory::GraphQLPageRun, "GraphQL Subscription", "create_page_section_run");
         let user = check_user(ctx).await?;
 
         let page_service = if let Some(service) = ctx.locator.page() {
