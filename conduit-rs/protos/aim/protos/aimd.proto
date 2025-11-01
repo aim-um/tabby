@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+
+// ======================================================================
+// libaim ↔ aimd-core (control plane)
+// ======================================================================
+service AimdService {
+  rpc StartSession(StartSessionRequest) returns (StartSessionReply);
+  rpc UpdateSessionHints(UpdateSessionHintsRequest) returns (google.protobuf.Empty);
+  rpc EndSession(EndSessionRequest) returns (google.protobuf.Empty);
+  rpc GetSessionInfo(GetSessionInfoRequest) returns (GetSessionInfoReply);
+}
+
+message SessionHints {
+  enum Priority { LOW = 0; MEDIUM = 1; HIGH = 2; CRITICAL = 3; }
+  bool has_hints = 1; // true if hints are set
+  Priority priority = 2;
+  int64    deadline_ms = 3;
+  bool     batchable = 4;
+}
+
+message StartSessionRequest {
+  string app_comm       = 1;   // app command/binary
+  string model          = 2;   // model alias
+  string runtime_name   = 3;   // e.g., "llama.cpp"
+  SessionHints hints    = 4;
+}
+
+message StartSessionReply {
+  string session_id = 1;
+}
+
+message UpdateSessionHintsRequest {
+  string session_id = 1;
+  SessionHints hints = 2;
+}
+
+message EndSessionRequest { string session_id = 1; }
+
+message GetSessionInfoRequest { string session_id = 1; }
+
+message GetSessionInfoReply {
+  string session_id = 1;
+  string app_comm   = 2;
+  string model      = 3;
+  SessionHints hints = 4;
+}
+
+// ======================================================================
+// libaim ↔ aimd-sidecar (data plane)
+// ======================================================================
+service AimdSidecarService {
+  // Tell the sidecar where to forward this session (runtime endpoint).
+  rpc StartSidecarSession(StartSidecarSessionRequest) returns (google.protobuf.Empty);
+  rpc EndSidecarSession(EndSidecarSessionRequest) returns (google.protobuf.Empty);
+  rpc LLMGenerate(GenerateRequest) returns (GenerateReply);
+  rpc LLMEmbed(EmbedRequest) returns (EmbedReply);
+}
+
+message StartSidecarSessionRequest {
+  string session_id      = 1;
+  string runtime_name    = 2; // e.g. "llama.cpp"
+}
+
+message EndSidecarSessionRequest { string session_id = 1; }
+
+message GenerateRequest {
+  string session_id = 1;
+  string prompt     = 2;
+  LLMSamplingParams sampling = 3;
+}
+
+message GenerateReply {
+  string text = 1;
+  int32  prompt_tokens     = 2;
+  int32  completion_tokens = 3;
+  string finish_reason     = 4; // "stop" | "length" | "cancel"
+}
+
+message LLMSamplingParams {
+  int32 max_new_tokens = 1;
+  optional float temperature    = 2;
+  optional float top_p          = 3;
+  optional int32 top_k          = 4;
+}
+
+message EmbedRequest {
+  string session_id = 1;
+  string text       = 2;
+}
+
+message EmbedReply {
+  repeated float embedding = 1;
+  int32 token_count       = 2;
+}
+
+// ======================================================================
+// aimd-sidecar ↔ runtimes (data plane)
+// ======================================================================
+service LlamaRuntimeData {
+  rpc Generate(GenerateRequest) returns (GenerateReply);
+  rpc Embed(EmbedRequest) returns (EmbedReply);
+}
+
+service HFRuntimeData {
+  rpc Generate(GenerateRequest) returns (GenerateReply);
+  rpc Embed(EmbedRequest) returns (EmbedReply);
+}
+
+
+// ============================================================================
+// aimd-core ↔ runtime (CONTROL PLANE)
+// Runtime implements this server; core calls it.
+// ============================================================================
+service RuntimeControl {
+  rpc LoadModel(LoadModelRequest) returns (google.protobuf.Empty);
+  rpc UnloadModel(UnloadModelRequest) returns (google.protobuf.Empty);
+  rpc UpdateMem(UpdateMemRequest) returns (google.protobuf.Empty);
+  rpc GetAppPerformance(GetAppPerformanceRequest) returns (GetAppPerformanceReply);
+  rpc ShutDown(google.protobuf.Empty) returns (google.protobuf.Empty);
+}
+
+message LoadModelRequest {
+  string session_id = 1;
+  string model_path = 2;
+  map<string, string> memory_map = 3;  // "cuda:0" -> 16GiB, "cpu" -> 64GiB
+}
+
+message UnloadModelRequest {
+  string session_id = 1;
+  string model_path = 2;
+}
+
+message UpdateMemRequest {
+  string session_id = 1;
+  string model_path = 2;
+  map<string, string> memory_map = 3;
+}
+
+message GetAppPerformanceRequest {
+  string session_id = 1;
+}
+
+message GetAppPerformanceReply {
+  string session_id = 1;
+  oneof metrics {
+    LLMPerformanceMetrics llm = 2;
+    // TODO: add other model types
+  }
+}
+
+message LLMPerformanceMetrics {
+  double total_latency_ms   = 1; // ms
+  double prefill_latency_ms = 2; // ms (TTFT)
+  double decode_latency_ms  = 3; // ms/token avg
+  int64  prompt_length      = 4;
+  int64  response_length    = 5;
+  // TPS can be derived
+}

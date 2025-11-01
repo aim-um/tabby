@@ -1,0 +1,2 @@
+cargo:rerun-if-changed=protos/aim/protos/aimd.proto
+cargo:rerun-if-changed=protos
