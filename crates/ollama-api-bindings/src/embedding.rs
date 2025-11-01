@@ -2,8 +2,10 @@ use async_trait::async_trait;
 use ollama_rs::Ollama;
 use tabby_common::config::HttpModelConfig;
 use tabby_inference::Embedding;
+use tokio::time::Instant;
 
 use crate::model::OllamaModelExt;
+use crate::log_embedding_request;
 
 pub struct OllamaCompletion {
     /// Connection to Ollama API
@@ -15,12 +17,21 @@ pub struct OllamaCompletion {
 #[async_trait]
 impl Embedding for OllamaCompletion {
     async fn embed(&self, prompt: &str) -> anyhow::Result<Vec<f32>> {
-        self.connection
+        // Measure embedding time
+        let start_time = Instant::now();
+        let result = self.connection
             .generate_embeddings(self.model.to_owned(), prompt.to_owned(), None)
             .await
             .map(|x| x.embeddings)
             .map(|e| e.iter().map(|v| *v as f32).collect())
-            .map_err(|err| err.into())
+            .map_err(|err| err.into());
+        let duration = start_time.elapsed();
+
+        // Log embedding request with duration
+        let success = result.is_ok();
+        log_embedding_request!(&self.model, prompt.len(), duration.as_millis(), success);
+
+        result
     }
 }
 

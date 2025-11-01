@@ -2021,7 +2021,9 @@ dependencies = [
  "async-openai-alt",
  "async-stream",
  "async-trait",
+ "chrono",
  "futures",
+ "lazy_static",
  "leaky-bucket",
  "ollama-api-bindings",
  "reqwest",
@@ -3301,10 +3303,13 @@ dependencies = [
  "anyhow",
  "async-stream",
  "async-trait",
+ "chrono",
  "futures",
+ "lazy_static",
  "ollama-rs",
  "tabby-common",
  "tabby-inference",
+ "tokio",
  "tracing",
 ]
 

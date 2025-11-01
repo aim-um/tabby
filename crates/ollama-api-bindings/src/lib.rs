@@ -1,4 +1,5 @@
 mod model;
+mod model_logger;
 
 mod completion;
 pub use completion::create as create_completion;

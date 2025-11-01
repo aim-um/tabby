@@ -7,9 +7,11 @@ use ollama_rs::{
 };
 use tabby_common::config::HttpModelConfig;
 use tabby_inference::{CompletionOptions, CompletionStream};
+use tokio::time::Instant;
 use tracing::error;
 
 use crate::model::OllamaModelExt;
+use crate::log_completion_request;
 
 pub struct OllamaCompletion {
     /// Connection to Ollama API
@@ -21,6 +23,11 @@ pub struct OllamaCompletion {
 #[async_trait]
 impl CompletionStream for OllamaCompletion {
     async fn generate(&self, prompt: &str, options: CompletionOptions) -> BoxStream<String> {
+        let options_str = format!(
+            "max_tokens={}, temperature={}, seed={}",
+            options.max_decoding_tokens, options.sampling_temperature, options.seed
+        );
+
         // FIXME: options.presence_penalty is not used
         let ollama_options = GenerationOptions::default()
             .num_predict(options.max_decoding_tokens)
@@ -31,8 +38,17 @@ impl CompletionStream for OllamaCompletion {
             .template("{{ .Prompt }}".to_string())
             .options(ollama_options);
 
+        // Measure completion time
+        let start_time = Instant::now();
+        let result = self.connection.generate_stream(request).await;
+        let duration = start_time.elapsed();
+
+        // Log completion request with duration
+        let success = result.is_ok();
+        log_completion_request!(&self.model, prompt.len(), &options_str, duration.as_millis(), success);
+
         // Why this function returns not Result?
-        match self.connection.generate_stream(request).await {
+        match result {
             Ok(stream) => {
                 let tabby_stream = stream! {
 

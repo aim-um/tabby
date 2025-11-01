@@ -1,0 +1,93 @@
+# [model.completion]
+# conduit.kind = "completion"
+# conduit.model_name = "conduit-completion-model"
+# conduit.app_comm = "completion"
+# conduit.runtime_name = "runtime-sim"
+# conduit.endpoints.core = "http://localhost:50051"
+# conduit.endpoints.sidecar = "http://localhost:6006"
+# conduit.max_tokens = 100
+# conduit.temperature = 0.7
+# conduit.top_p = 0.9
+# conduit.top_k = 40
+# 
+# [model.chat]
+# conduit.kind = "chat"
+# conduit.model_name = "conduit-chat-model"
+# conduit.app_comm = "chat"
+# conduit.runtime_name = "runtime-sim"
+# conduit.endpoints.core = "http://localhost:50051"
+# conduit.endpoints.sidecar = "http://localhost:6006"
+# conduit.max_tokens = 200
+# conduit.temperature = 0.8
+# conduit.top_p = 0.95
+# conduit.top_k = 50
+# conduit.chat_template = "{% for message in messages %}{% if message.role == 'system' %}System: {{ message.content }}\n{% elif message.role == 'user' %}User: {{ message.content }}\n{% elif message.role == 'assistant' %}Assistant: {{ message.content }}\n{% endif %}{% endfor %}{% if add_generation_prompt %}Assistant: {% endif %}"
+# 
+# [model.embedding]
+# conduit.kind = "embedding"
+# conduit.model_name = "conduit-embedding-model"
+# conduit.app_comm = "embedding"
+# conduit.runtime_name = "runtime-sim"
+# conduit.endpoints.core = "http://localhost:50051"
+# conduit.endpoints.sidecar = "http://localhost:6006"
+# conduit.max_tokens = 0
+# conduit.temperature = 0.0
+# conduit.top_p = 1.0
+# conduit.top_k = 1
+# 
+# [server]
+# completion_timeout = 30
+# 
+# [logging]
+# level = "info"
+
+[model.chat.http]
+kind = "openai/chat"
+model_name = "mistral:7b"
+api_endpoint = "http://localhost:11434/v1"
+
+[model.completion.http]
+kind = "ollama/completion"
+model_name = "codellama:7b"
+api_endpoint = "http://localhost:11434"
+prompt_template = "<PRE> {prefix} <SUF>{suffix} <MID>"
+
+# Optional: Embedding model for semantic search
+[model.embedding.http]
+kind = "ollama/embedding"
+model_name = "nomic-embed-text"
+api_endpoint = "http://localhost:11434"
+
+# ~/.tabby/config.toml
+
+## === Model Configuration ===
+# 
+# # Code completion model: CodeLlama
+# [model.completion.local]
+# model_id = "CodeLlama-7B-Instruct"
+# 
+# # Chat model: Mistral
+# [model.chat.local]
+# model_id = "Mistral-7B"
+# 
+# # Embedding model: Nomic Embed Text
+# [model.embedding.local]
+# model_id = "Nomic-Embed-Text"
+# 
+# 
+# ## === Answer / Chat Behavior ===
+# 
+# [answer]
+# system_prompt = """
+# You are Tabby, an AI assistant specialized in software development.
+# Be concise, context-aware, and helpful.
+# """
+# 
+# 
+# ## === Code Completion Settings ===
+# 
+# [code_completion]
+# max_tokens = 256
+# temperature = 0.2
+# 
+# 

@@ -16,6 +16,9 @@ async-stream.workspace = true
 async-trait.workspace = true
 futures.workspace = true
 tracing.workspace = true
+chrono.workspace = true
+lazy_static.workspace = true
+tokio.workspace = true
 
 # Use git version for now: https://github.com/pepperoni21/ollama-rs/issues/44 is required to correct work with normal URLs
 [dependencies.ollama-rs]
